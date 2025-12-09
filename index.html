@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Şirket Görev Takip Sistemi (Büyük Harf)</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f0f2f5; margin: 0; padding: 20px; }
+        .container { max-width: 800px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        
+        /* Giriş Ekranı */
+        #login-screen { text-align: center; padding: 50px 20px; }
+        input { padding: 10px; margin: 10px 0; width: 80%; max-width: 300px; border: 1px solid #ccc; border-radius: 4px; }
+        button { padding: 10px 20px; background-color: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; }
+        button:hover { background-color: #0056b3; }
+        
+        /* Ana Ekran */
+        #dashboard { display: none; }
+        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #eee; padding-bottom: 10px; margin-bottom: 20px; }
+        .logout-btn { background-color: #6c757d; font-size: 14px; }
+        
+        .add-task-area { display: flex; gap: 10px; margin-bottom: 20px; }
+        .add-task-area input { flex-grow: 1; margin: 0; }
+        .add-task-area button { background-color: #28a745; width: auto; }
+        
+        /* Tablo */
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { text-align: left; padding: 12px; border-bottom: 1px solid #ddd; }
+        th { background-color: #f8f9fa; color: #333; }
+        
+        /* Silme ve Tamamlama İkonları */
+        .action-cell button { padding: 5px 10px; font-size: 14px; margin-left: 5px; }
+        .delete-btn { background-color: #dc3545; }
+        .delete-btn:disabled { background-color: #e9ecef; color: #adb5bd; cursor: not-allowed; }
+        .complete-btn { background-color: #ffc107; color: black; }
+        .complete-btn:hover { background-color: #e0a800; }
+        .undo-btn { background-color: #17a2b8; }
+        .task-content { cursor: pointer; display: block; }
+        
+        /* Tamamlanmış Görev Stili */
+        .completed-task { 
+            text-decoration: line-through; 
+            color: #888; 
+            background-color: #fcfcfc;
+        }
+
+        /* Bilgi Satırları */
+        .completion-info {
+            font-size: 10px;
+            color: #4a4a4a;
+            margin-top: 3px;
+            display: block;
+        }
+        .completed-task .completion-info {
+             color: #6c757d;
+        }
+
+        /* Oluşturulma ve Ekleyen Bilgisi Satırı */
+        .creation-info {
+            font-size: 10px;
+            color: #888; 
+            margin-top: 3px;
+            display: block;
+        }
+
+        /* Modal (Açılır Pencere) */
+        .modal {
+            display: none; 
+            position: fixed; 
+            z-index: 1; 
+            left: 0;
+            top: 0;
+            width: 100%; 
+            height: 100%; 
+            overflow: auto; 
+            background-color: rgba(0,0,0,0.4); 
+        }
+        .modal-content {
+            background-color: #fefefe;
+            margin: 15% auto; 
+            padding: 20px;
+            border: 1px solid #888;
+            width: 80%; 
+            max-width: 500px;
+            border-radius: 8px;
+            position: relative;
+        }
+        .close {
+            color: #aaa;
+            float: right;
+            font-size: 28px;
+            font-weight: bold;
+        }
+        .close:hover,
+        .close:focus {
+            color: black;
+            text-decoration: none;
+            cursor: pointer;
+        }
+        .modal-content h4 { margin-top: 0; }
+        .modal-content textarea { width: 100%; height: 150px; padding: 10px; box-sizing: border-box; border: 1px solid #ccc; border-radius: 4px; margin-bottom: 10px; }
+        .modal-footer { text-align: right; }
+
+        .error { color: red; display: none; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div id="login-screen">
+            <h2>Personel Girişi</h2>
+            <input type="text" id="username" placeholder="Kullanıcı Adı (yönetim, satış, muhasebe, sevkiyat)">
+            <br>
+            <input type="password" id="password" placeholder="Şifre (1234)">
+            <br>
+            <button onclick="login()">Giriş Yap</button>
+            <p class="error" id="login-error">Hatalı Kullanıcı Adı veya Şifre!</p>
+            <p style="margin-top:20px; font-size: 12px; color: #666;">Varsayılan Şifre: 1234</p>
+        </div>
+
+        <div id="dashboard">
+            <div class="header">
+                <h3 id="welcome-msg">Hoşgeldiniz</h3>
+                <button class="logout-btn" onclick="logout()">Çıkış Yap</button>
+            </div>
+
+            <div class="add-task-area">
+                <input type="text" id="task-input" placeholder="Yeni görev yazınız...">
+                <button onclick="addTask()">Ekle</button>
+            </div>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th style="width: 70%;">Görev Açıklaması</th>
+                        <th style="width: 30%;">İşlem</th>
+                    </tr>
+                </thead>
+                <tbody id="task-list">
+                    </tbody>
+            </table>
+        </div>
+    </div>
+    
+    <div id="noteModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal()">&times;</span>
+            <h4 id="modal-task-title">Görev Detayları</h4>
+            <label for="modal-notes">Ek Notlar:</label>
+            <textarea id="modal-notes"></textarea>
+            <div class="modal-footer">
+                <button onclick="saveNotes()">Notu Kaydet</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- AYARLAR ---
+        const USERS = {
+            "yönetim": "1234", "satış": "1234", 
+            "muhasebe": "1234", "sevkiyat": "1234"
+        };
+        
+        let currentUser = null;
+        let activeTaskId = null; 
+
+        // --- YARDIMCI FONKSİYONLAR ---
+        function getFormattedDateTime() {
+            const now = new Date();
+            const date = now.toLocaleDateString('tr-TR');
+            const time = now.toLocaleTimeString('tr-TR');
+            return `${date} ${time}`;
+        }
+        
+        // Güvenli Kaçış Fonksiyonu: HTML özniteliklerinde ve JavaScript çağrılarında bozulmayı önler.
+        function safeEscape(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/\\/g, '\\\\') 
+                .replace(/"/g, '\\"')   
+                .replace(/'/g, '\\\'')  
+                .replace(/\n/g, '\\n')  
+                .replace(/\r/g, '\\r'); 
+        }
+
+        // --- GİRİŞ İŞLEMLERİ ---
+        function login() {
+            const userIn = document.getElementById('username').value.trim().toLowerCase();
+            const passIn = document.getElementById('password').value;
+            const errorMsg = document.getElementById('login-error');
+
+            if (USERS[userIn] && USERS[userIn] === passIn) {
+                currentUser = userIn;
+                document.getElementById('login-screen').style.display = 'none';
+                document.getElementById('dashboard').style.display = 'block';
+                document.getElementById('welcome-msg').innerText = "Kullanıcı: " + userIn.toUpperCase();
+                errorMsg.style.display = 'none';
+                renderTasks();
+            } else {
+                errorMsg.style.display = 'block';
+            }
+        }
+
+        function logout() {
+            currentUser = null;
+            document.getElementById('username').value = "";
+            document.getElementById('password').value = "";
+            document.getElementById('dashboard').style.display = 'none';
+            document.getElementById('login-screen').style.display = 'block';
+        }
+
+        // --- VERİ YÖNETİMİ ---
+        function getTasks() {
+            const tasks = localStorage.getItem('sirketTasks');
+            let loadedTasks = tasks ? JSON.parse(tasks) : [];
+            
+            // Veri yapısı kontrolü: Yeni eklenen alanlar yoksa varsayılan değerleri ata
+            loadedTasks = loadedTasks.map(task => ({
+                ...task, 
+                isCompleted: task.isCompleted !== undefined ? task.isCompleted : false,
+                notes: task.notes !== undefined ? task.notes : "",
+                completedBy: task.completedBy || null,
+                completedAt: task.completedAt || null,
+                createdAt: task.createdAt || 'Tarih Bilinmiyor' 
+            }));
+            
+            return loadedTasks;
+        }
+
+        function saveTasks(tasks) {
+            try {
+                localStorage.setItem('sirketTasks', JSON.stringify(tasks));
+            } catch (e) {
+                alert("Görevler kaydedilemedi. Tarayıcınızın yerel depolama alanı dolu veya izin verilmiyor olabilir.");
+                console.error("Save Error:", e);
+            }
+        }
+
+        // --- GÖREV EKLEME (BÜYÜK HARF ZORUNLULUĞU EKLENDİ) ---
+        function addTask() {
+            const input = document.getElementById('task-input');
+            // GÜNCELLEME: input.value'yu büyük harfe dönüştür.
+            const text = input.value.trim().toUpperCase(); 
+            
+            if (text) {
+                const tasks = getTasks();
+                const newTask = {
+                    id: Date.now(),
+                    content: text, // Artık büyük harfli
+                    creator: currentUser,
+                    notes: "", 
+                    isCompleted: false, 
+                    completedBy: null,
+                    completedAt: null,
+                    createdAt: getFormattedDateTime()
+                };
+                
+                tasks.push(newTask);
+                saveTasks(tasks);
+                input.value = "";
+                renderTasks();
+            } else {
+                alert("Lütfen bir görev yazın.");
+            }
+        }
+
+        // --- GÖREV SİLME (YETKİ KURALI) ---
+        function deleteTask(id, creator) {
+            if (currentUser === "yönetim" || currentUser === creator) {
+                if (confirm("Bu görevi silmek istediğinize emin misiniz?")) {
+                    let tasks = getTasks();
+                    tasks = tasks.filter(task => task.id !== id);
+                    saveTasks(tasks);
+                    renderTasks();
+                }
+            } else {
+                 alert("Bu görevi silme yetkiniz yok. Sadece yönetim veya görevi ekleyen kişi silebilir.");
+            }
+        }
+        
+        // --- GÖREV TAMAMLAMA/GERİ ALMA ---
+        function toggleComplete(id) {
+            let tasks = getTasks();
+            const taskIndex = tasks.findIndex(t => t.id === id);
+            
+            if (taskIndex !== -1) {
+                const task = tasks[taskIndex];
+                task.isCompleted = !task.isCompleted; 
+
+                if (task.isCompleted) {
+                    task.completedBy = currentUser;
+                    task.completedAt = getFormattedDateTime();
+                } else {
+                    task.completedBy = null;
+                    task.completedAt = null;
+                }
+                
+                saveTasks(tasks); 
+                renderTasks();
+            }
+        }
+
+
+        // --- NOT/DETAY MODALI İŞLEMLERİ ---
+        function openModal(id, content, notes) {
+            activeTaskId = id;
+            document.getElementById('modal-task-title').innerText = "Görev: " + content;
+            document.getElementById('modal-notes').value = notes;
+            document.getElementById('noteModal').style.display = 'block';
+        }
+
+        function closeModal() {
+            document.getElementById('noteModal').style.display = 'none';
+            activeTaskId = null;
+        }
+
+        function saveNotes() {
+            const newNotes = document.getElementById('modal-notes').value;
+            let tasks = getTasks();
+            const taskIndex = tasks.findIndex(t => t.id === activeTaskId);
+            
+            if (taskIndex !== -1) {
+                tasks[taskIndex].notes = newNotes;
+                saveTasks(tasks); 
+                alert("Not başarıyla kaydedildi!");
+                closeModal();
+            }
+            renderTasks(); 
+        }
+        
+        // Pencerenin dışına tıklayınca kapatma
+        window.onclick = function(event) {
+            const modal = document.getElementById('noteModal');
+            if (event.target == modal) {
+                closeModal();
+            }
+        }
+        
+        // --- GÖREV LİSTESİNİ OLUŞTURMA ---
+        function renderTasks() {
+            const list = document.getElementById('task-list');
+            list.innerHTML = ""; 
+            const tasks = getTasks();
+
+            // Tamamlanmamış görevleri üste, tamamlanmış görevleri alta ayırıp listele
+            const incompleteTasks = tasks.filter(t => !t.isCompleted).reverse();
+            const completedTasks = tasks.filter(t => t.isCompleted).reverse();
+
+            incompleteTasks.forEach(task => appendTaskRow(task, list));
+            completedTasks.forEach(task => appendTaskRow(task, list));
+        }
+
+        function appendTaskRow(task, listElement) {
+            const tr = document.createElement('tr');
+            if (task.isCompleted) {
+                tr.classList.add('completed-task');
+            }
+
+            const isDeletable = (currentUser === "yönetim" || currentUser === task.creator);
+            const deleteTitle = isDeletable ? "Görevi sil" : "Sadece yönetim veya görevi ekleyen kişi silebilir.";
+            
+            const escapedContent = safeEscape(task.content);
+            const escapedNotes = safeEscape(task.notes);
+
+            const deleteButtonHtml = `
+                <button 
+                    class="delete-btn" 
+                    ${isDeletable ? '' : 'disabled'} 
+                    title="${deleteTitle}"
+                    onclick="deleteTask(${task.id}, '${task.creator}')"
+                >🗑️ Sil</button>`;
+            
+            const completeButtonHtml = task.isCompleted ? 
+                `<button class="undo-btn" onclick="toggleComplete(${task.id})" title="Tamamlanmış görev işaretini kaldır">↩️ Geri Al</button>` :
+                `<button class="complete-btn" onclick="toggleComplete(${task.id})" title="Görevi tamamlandı olarak işaretle">✅ Tamamla</button>`;
+
+            // Tamamlama/Geri Alma Bilgisi
+            let completionInfoHtml = '';
+            if (task.isCompleted && task.completedBy && task.completedAt) {
+                completionInfoHtml = `
+                    <span class="completion-info">
+                        Tamamlandı: **${task.completedBy.toUpperCase()}** (${task.completedAt})
+                    </span>`;
+            }
+
+            // Oluşturulma ve Ekleyen Bilgisi
+            const creationInfoText = task.createdAt || 'Tarih Bilinmiyor';
+            const combinedCreationInfoHtml = `
+                <span class="creation-info">
+                    Ekleyen: **${task.creator.toUpperCase()}** (${creationInfoText})
+                </span>`;
+
+
+            tr.innerHTML = `
+                <td>
+                    <span 
+                        class="task-content" 
+                        title="${task.notes ? 'Ek Not Var' : 'Ek Not Yok. Tıkla ve Not Ekle.'}"
+                        onclick="openModal(${task.id}, '${escapedContent}', '${escapedNotes}')"
+                    >
+                        ${task.content}
+                    </span>
+                    ${task.notes ? '<span style="font-size: 10px; color: #007bff; margin-left: 5px;">(Not)</span>' : ''}
+                    
+                    ${combinedCreationInfoHtml}
+                    ${completionInfoHtml}
+                </td>
+                <td class="action-cell">
+                    ${completeButtonHtml}
+                    ${deleteButtonHtml}
+                </td>
+            `;
+            listElement.appendChild(tr);
+        }
+
+        // Enter tuşu ile giriş yapma kolaylığı
+        document.getElementById('password').addEventListener('keypress', function (e) {
+            if (e.key === 'Enter') login();
+        });
+        
+        // Enter tuşu ile görev ekleme kolaylığı
+        document.getElementById('task-input').addEventListener('keypress', function (e) {
+            if (e.key === 'Enter' && currentUser) addTask();
+        });
+    </script>
+
+</body>
+</html>
